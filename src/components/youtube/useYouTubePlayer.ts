@@ -2,13 +2,13 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DEFAULT_YOUTUBE_SETTINGS, type YouTubePlaybackState } from "./types";
-import { parseYouTubeUrl } from "./utils";
+import { parseYouTubeUrl } from "./source";
 import type { YouTubePlayerProps } from "./YouTubePlayer.types";
 import {
 	createYouTubePlayerOptions,
 	getYouTubePlayerErrorMessage,
 	loadYouTubeIframeApi,
-} from "./youtube-player-utils";
+} from "./iframe-api";
 
 export function useYouTubePlayer({
 	pomodoroState,

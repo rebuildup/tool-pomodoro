@@ -13,11 +13,18 @@ import {
 	getTotalDuration,
 	SCHEDULE,
 	type ScheduleStep,
-} from "../utils/pomodoro-constants";
-import { playNotificationSound } from "../utils/soundPlayer";
+} from "../pomodoro-constants";
+import { playNotificationSound } from "../sound-player";
 import { useLocalStorage } from "./useLocalStorage";
 import { useNotifications } from "./useNotifications";
-import { useSessionStorage } from "./useSessionStorage";
+
+const PROGRESS_KEY = "pomodoro-progress-v2";
+
+type TimerProgress = {
+	stepId: number;
+	duration: number;
+	remainingMs: number;
+};
 
 export type UsePomodoroTimerResult = {
 	settings: PomodoroSettings;
@@ -61,7 +68,7 @@ export type UsePomodoroTimerResult = {
  * Single source of truth for the Pomodoro timer state machine. Encapsulates
  * the requestAnimationFrame tick loop, step transitions, and persistence
  * (localStorage for settings/stats/sessions, sessionStorage for the current
- * step index and time-left). Callbacks are stable for downstream consumers.
+ * step and remaining time).
  */
 export function usePomodoroTimer(): UsePomodoroTimerResult {
 	const [settings, setSettings] = useLocalStorage(
@@ -74,18 +81,12 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 		[],
 	);
 
-	const [currentStepIndex, setCurrentStepIndex] = useSessionStorage(
-		"pomodoro-current-step",
-		0,
-	);
+	const [currentStepIndex, setCurrentStepIndex] = useState(0);
 	const [customSchedule, setCustomSchedule] = useState<ScheduleStep[]>(
 		SCHEDULE.map((s) => ({ ...s })),
 	);
-	const [savedTime, setSavedTime] = useSessionStorage("pomodoro-time-left", -1);
-	const [timeLeft, setTimeLeft] = useState(() => {
-		if (savedTime !== -1) return savedTime;
-		return customSchedule[0].duration * 60 * 1000;
-	});
+	const [timeLeft, setTimeLeft] = useState(SCHEDULE[0].duration * 60_000);
+	const [progressReady, setProgressReady] = useState(false);
 	const [isActive, setIsActive] = useState(false);
 	const [isFinished, setIsFinished] = useState(false);
 
@@ -104,21 +105,14 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 	setSessionsRef.current = setSessions;
 	setStatsRef.current = setStats;
 
-	// Latest timeLeft mirror, updated synchronously from the setter (not via
-	// an effect) so non-React readers (the RAF cleanup branch, the
-	// persistence interval) always observe the freshest value without
-	// subscribing to per-frame re-renders.
+	// The RAF clock and persistence interval read the latest remaining time
+	// without subscribing to per-frame renders.
 	const timeLeftRef = useRef(timeLeft);
 	const updateTimeLeft = useCallback(
 		(value: number | ((prev: number) => number)) => {
-			setTimeLeft((prev) => {
-				const next =
-					typeof value === "function"
-						? (value as (prev: number) => number)(prev)
-						: value;
-				timeLeftRef.current = next;
-				return next;
-			});
+			const next = typeof value === "function" ? value(timeLeftRef.current) : value;
+			timeLeftRef.current = next;
+			setTimeLeft(next);
 		},
 		[],
 	);
@@ -126,48 +120,72 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 	const currentStep = customSchedule[currentStepIndex];
 	const totalDuration = getTotalDuration(customSchedule);
 
-	// Canonical step-transition handler. Resets all per-step derived state
-	// (timeLeft, startTimeRef, isFinished, pending RAF) and optionally
-	// auto-starts the new step. All step changes (manual navigation, reset,
-	// auto-advance on completion) flow through this helper, so no
-	// value-reaction useEffect is needed.
+	useEffect(() => {
+		try {
+			const stored = window.sessionStorage.getItem(PROGRESS_KEY);
+			if (stored !== null) {
+				const progress = JSON.parse(stored) as Partial<TimerProgress> | null;
+				const index = SCHEDULE.findIndex(
+					(step) => step.id === progress?.stepId && step.duration === progress.duration,
+				);
+				const remainingMs = progress?.remainingMs;
+				if (
+					index >= 0 &&
+					typeof remainingMs === "number" &&
+					Number.isFinite(remainingMs) &&
+					remainingMs > 0 &&
+					remainingMs <= SCHEDULE[index].duration * 60_000
+				) {
+					setCurrentStepIndex(index);
+					updateTimeLeft(remainingMs);
+				}
+			}
+		} catch {
+			// Storage is optional.
+		}
+		setProgressReady(true);
+	}, [updateTimeLeft]);
+
+	const cancelFrame = useCallback(() => {
+		if (requestRef.current !== null) {
+			cancelAnimationFrame(requestRef.current);
+			requestRef.current = null;
+		}
+	}, []);
+
+	const enterStep = useCallback(
+		(index: number, step: ScheduleStep, autoStart = false) => {
+			cancelFrame();
+			startTimeRef.current = null;
+			setCurrentStepIndex(index);
+			updateTimeLeft(step.duration * 60_000);
+			setIsFinished(false);
+			setIsActive(autoStart);
+		},
+		[cancelFrame, updateTimeLeft],
+	);
+
 	const transitionTo = useCallback(
 		(index: number, options?: { autoStart?: boolean }) => {
 			const length = customSchedule.length;
-			const safeIndex = length === 0 ? 0 : ((index % length) + length) % length;
-			const target = customSchedule[safeIndex] ?? SCHEDULE[0];
-			const newDuration = target.duration * 60 * 1000;
-			const shouldAutoStart = options?.autoStart ?? false;
-
-			setCurrentStepIndex(safeIndex);
-			updateTimeLeft(newDuration);
-			startTimeRef.current = null;
-			setIsFinished(false);
-			setSavedTime(newDuration);
-
-			if (requestRef.current) {
-				cancelAnimationFrame(requestRef.current);
-				requestRef.current = null;
-			}
-
-			setIsActive(shouldAutoStart);
+			if (length === 0) return;
+			const safeIndex = ((index % length) + length) % length;
+			enterStep(safeIndex, customSchedule[safeIndex], options?.autoStart);
 		},
-		[customSchedule, setCurrentStepIndex, setSavedTime, updateTimeLeft],
+		[customSchedule, enterStep],
 	);
 
-	// RAF tick: starts/re-covers the animation frame loop while the timer is
-	// active, and cleans up on pause / unmount. Cleanup branch restores the
-	// world to its pre-mount state (cancelled RAF, null startTime, saved
-	// elapsed time). Re-runs when currentStep / settings / showNotification
-	// change so the tick closure always reads fresh values without needing
-	// a value-reaction mirror effect.
 	useEffect(() => {
 		if (isActive) {
 			const tick = (time: number) => {
-				if (!startTimeRef.current) startTimeRef.current = time;
+				requestRef.current = null;
+				if (startTimeRef.current === null) {
+					startTimeRef.current =
+						time - (currentStep.duration * 60_000 - timeLeftRef.current);
+				}
 				const elapsed = time - startTimeRef.current;
 				const step = currentStep;
-				const newTimeLeft = Math.max(step.duration * 60 * 1000 - elapsed, 0);
+				const newTimeLeft = Math.max(step.duration * 60_000 - elapsed, 0);
 
 				updateTimeLeft(newTimeLeft);
 
@@ -188,7 +206,7 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 						navigator.vibrate([200, 100, 200]);
 					}
 
-					setStatsRef.current((prev) => {
+					setStatsRef.current((prev: PomodoroStats) => {
 						const newStats = { ...prev };
 						if (step.type === "focus") {
 							newStats.completedPomodoros += 1;
@@ -234,100 +252,90 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 
 			requestRef.current = requestAnimationFrame(tick);
 		} else {
-			if (requestRef.current) {
-				cancelAnimationFrame(requestRef.current);
-				requestRef.current = null;
-			}
 			startTimeRef.current = null;
-			if (!isFinished) {
-				timeLeftRef.current =
-					currentStep.duration * 60 * 1000 - timeLeftRef.current;
-				setSavedTime(timeLeftRef.current);
-			}
 		}
-		return () => {
-			if (requestRef.current) {
-				cancelAnimationFrame(requestRef.current);
-				requestRef.current = null;
+		return cancelFrame;
+	}, [isActive, currentStep, settings, showNotification, updateTimeLeft, cancelFrame]);
+
+	const { id: stepId, duration, type: stepType } = currentStep;
+	const pausedTimeLeft = isActive ? null : timeLeft;
+	useEffect(() => {
+		if (!progressReady) return;
+		const canRestore = SCHEDULE.some(
+			(step) => step.id === stepId && step.duration === duration && step.type === stepType,
+		);
+		const saveProgress = () => {
+			try {
+				const remainingMs = pausedTimeLeft ?? timeLeftRef.current;
+				if (!canRestore || remainingMs <= 0) {
+					window.sessionStorage.removeItem(PROGRESS_KEY);
+					return;
+				}
+				const progress: TimerProgress = { stepId, duration, remainingMs };
+				window.sessionStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+			} catch {
+				// Storage is optional.
 			}
 		};
-	}, [isActive, currentStep, settings, showNotification, isFinished]);
 
-	// Persist current timeLeft to sessionStorage so the timer can be
-	// restored on reload. While inactive, write once on pause; while active,
-	// poll once a second. Reads from timeLeftRef (synchronously updated by
-	// updateTimeLeft) so it never re-subscribes per frame.
-	useEffect(() => {
-		if (!isActive) {
-			setSavedTime(timeLeftRef.current);
-			return;
-		}
-
-		const interval = setInterval(() => {
-			setSavedTime(timeLeftRef.current);
-		}, 1000);
+		saveProgress();
+		if (!isActive || !canRestore) return;
+		const interval = setInterval(saveProgress, 1000);
 
 		return () => clearInterval(interval);
-	}, [isActive, setSavedTime]);
+	}, [duration, isActive, pausedTimeLeft, progressReady, stepId, stepType]);
 
 	// Auto-advance: when a step completes, schedule a transition to the
 	// next step (with autoStart). Routed through transitionTo so all
 	// per-step reset work happens in one place.
-	const hasQueuedAutoAdvanceRef = useRef(false);
 	useEffect(() => {
-		if (!isFinished || customSchedule.length === 0) {
-			hasQueuedAutoAdvanceRef.current = false;
-			return;
-		}
-		if (hasQueuedAutoAdvanceRef.current) return;
-		hasQueuedAutoAdvanceRef.current = true;
-
-		const nextIndex =
-			currentStepIndex < customSchedule.length - 1 ? currentStepIndex + 1 : 0;
+		if (!isFinished) return;
 
 		const timeoutId = window.setTimeout(() => {
-			transitionTo(nextIndex, { autoStart: true });
+			transitionTo(currentStepIndex + 1, { autoStart: true });
 		}, 0);
 
 		return () => clearTimeout(timeoutId);
-	}, [isFinished, currentStepIndex, customSchedule.length, transitionTo]);
+	}, [isFinished, currentStepIndex, transitionTo]);
 
 	const start = useCallback(() => {
+		if (isFinished) return;
 		requestPermission();
 		setIsActive(true);
-	}, [requestPermission]);
+	}, [isFinished, requestPermission]);
 
 	const pause = useCallback(() => {
+		cancelFrame();
+		startTimeRef.current = null;
 		setIsActive(false);
-	}, []);
+	}, [cancelFrame]);
 
 	const reset = useCallback(() => {
-		setIsActive(false);
-		setIsFinished(false);
-		if (customSchedule.length === 0) return;
 		transitionTo(0);
-	}, [customSchedule.length, transitionTo]);
+	}, [transitionTo]);
 
 	const goToNext = useCallback(() => {
-		if (customSchedule.length === 0) return;
 		transitionTo(currentStepIndex + 1);
-	}, [currentStepIndex, customSchedule.length, transitionTo]);
-
-	const skipToNext = useCallback(() => {
-		setIsActive(false);
-		setIsFinished(false);
-		goToNext();
-	}, [goToNext]);
+	}, [currentStepIndex, transitionTo]);
 
 	const updateSchedule = useCallback(
 		(index: number, updates: Partial<ScheduleStep>) => {
+			const step = customSchedule[index];
+			if (!step) return;
+			const updated = { ...step, ...updates };
+			if (!Number.isSafeInteger(updated.duration) || updated.duration <= 0) return;
+			if (index === currentStepIndex && updated.duration !== step.duration) {
+				const elapsed = step.duration * 60_000 - timeLeftRef.current;
+				updateTimeLeft(Math.max(updated.duration * 60_000 - elapsed, 0));
+				startTimeRef.current = null;
+			}
 			setCustomSchedule((prev) => {
 				const newSchedule = [...prev];
-				newSchedule[index] = { ...newSchedule[index], ...updates };
+				newSchedule[index] = updated;
 				return newSchedule;
 			});
 		},
-		[],
+		[customSchedule, currentStepIndex, updateTimeLeft],
 	);
 
 	const addStep = useCallback((id: number) => {
@@ -343,16 +351,16 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 
 	const removeStep = useCallback(
 		(index: number) => {
-			setCustomSchedule((prev) => prev.filter((_, i) => i !== index));
-			setCurrentStepIndex((prev) => {
-				if (customSchedule.length <= 1) return 0;
-				let next = prev;
-				if (index === prev) next = 0;
-				else if (index < prev) next = prev - 1;
-				return Math.max(0, Math.min(customSchedule.length - 2, next));
-			});
+			if (customSchedule.length <= 1 || !customSchedule[index]) return;
+			const remaining = customSchedule.filter((_, i) => i !== index);
+			setCustomSchedule(remaining);
+			if (index === currentStepIndex) {
+				enterStep(0, remaining[0]);
+			} else if (index < currentStepIndex) {
+				setCurrentStepIndex(currentStepIndex - 1);
+			}
 		},
-		[customSchedule.length, setCurrentStepIndex],
+		[customSchedule, currentStepIndex, enterStep],
 	);
 
 	return {
@@ -377,7 +385,7 @@ export function usePomodoroTimer(): UsePomodoroTimerResult {
 		pause,
 		reset,
 		goToNext,
-		skipToNext,
+		skipToNext: goToNext,
 		updateSchedule,
 		addStep,
 		removeStep,

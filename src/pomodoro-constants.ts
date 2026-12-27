@@ -1,5 +1,5 @@
-import type { PomodoroSettings, PomodoroStats } from "../types";
-import { DEFAULT_HIGHLIGHT_COLOR } from "../types";
+import type { PomodoroSettings, PomodoroStats } from "./types";
+import { DEFAULT_HIGHLIGHT_COLOR } from "./types";
 
 export const STICKY_NOTE_COLORS = [
 	"#FFF8B1", // Soft Yellow
