@@ -4,7 +4,6 @@ import { useMemo } from "react";
 
 export const MarkdownViewer = ({
 	content,
-	theme,
 }: {
 	content: string;
 	theme: string;

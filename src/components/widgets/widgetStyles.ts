@@ -3,7 +3,7 @@
 import {
 	getStickyColorById,
 	STICKY_NOTE_SIZE,
-} from "../../utils/pomodoro-constants";
+} from "../../pomodoro-constants";
 
 export type WidgetVisualLayout = {
 	widget: {

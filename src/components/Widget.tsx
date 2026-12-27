@@ -12,7 +12,7 @@ import {
 	BASE_WIDGET_Z,
 	getStickyColorById,
 	isStickyWidgetType,
-} from "../utils/pomodoro-constants";
+} from "../pomodoro-constants";
 import MiniTimer from "./MiniTimer";
 import StatsWidget from "./StatsWidget";
 import { WidgetImageContent } from "./widgets/WidgetImageContent";

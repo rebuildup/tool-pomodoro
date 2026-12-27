@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { hexToRgba, type ScheduleStep } from "../../utils/pomodoro-constants";
+import { hexToRgba, type ScheduleStep } from "../../pomodoro-constants";
 
 export const WorkflowProgressBar = ({
 	schedule,

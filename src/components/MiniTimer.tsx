@@ -1,7 +1,7 @@
 import { Pause, Play, RotateCcw, Timer, Watch } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { playNotificationSound } from "../utils/soundPlayer";
+import { playNotificationSound } from "../sound-player";
 
 interface MiniTimerProps {
 	id: number;
@@ -18,7 +18,7 @@ function formatTime(ms: number) {
 	return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}.${centiseconds.toString().padStart(2, "0")}`;
 }
 
-export default function MiniTimer({ id, theme }: MiniTimerProps) {
+export default function MiniTimer({ id }: MiniTimerProps) {
 	// --- Persistent State ---
 	const [mode, setMode] = useLocalStorage<TimerMode>(
 		`mini-timer-mode-${id}`,

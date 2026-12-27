@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { hexToRgba } from "../utils/pomodoro-constants";
+import { hexToRgba } from "../pomodoro-constants";
 
 export const Dock = ({
 	children,
@@ -48,7 +48,7 @@ export const Dock = ({
 			{React.Children.map(children, (child) => {
 				if (React.isValidElement(child)) {
 					return (
-						<DockItem mouseX={mouseX} theme={theme}>
+						<DockItem mouseX={mouseX}>
 							{child}
 						</DockItem>
 					);
@@ -62,11 +62,9 @@ export const Dock = ({
 const DockItem = ({
 	mouseX,
 	children,
-	theme,
 }: {
 	mouseX: number | null;
 	children: React.ReactElement;
-	theme: string;
 }) => {
 	const ref = useRef<HTMLDivElement>(null);
 	const [isAnimating, setIsAnimating] = useState(false);

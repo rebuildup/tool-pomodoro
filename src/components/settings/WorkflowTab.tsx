@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import type { ScheduleStep } from "../../utils/pomodoro-constants";
+import type { ScheduleStep } from "../../pomodoro-constants";
 
 export const WorkflowTab = ({
 	theme,
@@ -75,6 +75,7 @@ export const WorkflowTab = ({
 						</select>
 						<button
 							onClick={() => onRemoveStep(index)}
+							disabled={customSchedule.length === 1}
 							className="p-1 text-red-500 hover:bg-red-500/20 rounded transition-colors shrink-0"
 							aria-label="ステップを削除"
 						>

@@ -10,7 +10,7 @@ const TABS: ReadonlyArray<{ key: SettingsTab; label: string }> = [
 	{ key: "youtube", label: "YouTube" },
 ];
 
-export const SettingsSidebar = ({
+export const Sidebar = ({
 	theme,
 	settingsTab,
 	onTabChange,

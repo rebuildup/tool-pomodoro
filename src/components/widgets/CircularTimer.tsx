@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { TimeDisplay } from "../../utils/TimeDisplay";
+import { TimeDisplay } from "../TimeDisplay";
 
 export const CircularTimer = ({
 	timeLeft,

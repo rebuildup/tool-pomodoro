@@ -1,9 +1,9 @@
 "use client";
 
 import type { PomodoroSettings } from "../../types";
-import type { ScheduleStep } from "../../utils/pomodoro-constants";
+import type { ScheduleStep } from "../../pomodoro-constants";
 import { DockTab } from "./DockTab";
-import { SettingsSidebar } from "./SettingsSidebar";
+import { Sidebar } from "./Sidebar";
 import type { DockVisibilityKey, SettingsTab } from "./types";
 import { WidgetsTab } from "./WidgetsTab";
 import { WorkflowTab } from "./WorkflowTab";
@@ -11,7 +11,7 @@ import { YoutubeTab } from "./YoutubeTab";
 
 export type { SettingsTab } from "./types";
 
-export const SettingsPanel = ({
+export const Panel = ({
 	theme,
 	settings,
 	settingsTab,
@@ -25,7 +25,6 @@ export const SettingsPanel = ({
 	onRemoveStep,
 	onUpdateDockVisibility,
 	onUpdateSettings,
-	nextId,
 }: {
 	theme: string;
 	settings: PomodoroSettings;
@@ -40,7 +39,6 @@ export const SettingsPanel = ({
 	onRemoveStep: (index: number) => void;
 	onUpdateDockVisibility: (key: DockVisibilityKey, visible: boolean) => void;
 	onUpdateSettings: (updates: Partial<PomodoroSettings>) => void;
-	nextId: () => number;
 }) => {
 	return (
 		<div className="fixed inset-0 z-2147483647 flex items-center justify-center pointer-events-auto">
@@ -52,7 +50,7 @@ export const SettingsPanel = ({
 					theme === "dark" ? "bg-[#1a1a1a]/95 border-white/10" : "bg-white/95 border-black/5"
 				}`}
 			>
-				<SettingsSidebar
+				<Sidebar
 					theme={theme}
 					settingsTab={settingsTab}
 					onTabChange={onTabChange}

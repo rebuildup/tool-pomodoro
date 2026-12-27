@@ -38,7 +38,7 @@ export const parseYouTubeUrl = (url: string): YouTubeSource | null => {
 			index,
 			rawUrl: url,
 		};
-	} catch (_error) {
+	} catch {
 		return null;
 	}
 };

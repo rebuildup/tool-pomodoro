@@ -5,9 +5,9 @@ import { useMemo, useRef, useState } from "react";
 import { usePomodoroTimer } from "../hooks/usePomodoroTimer";
 import { usePomodoroWidgetStore } from "../hooks/usePomodoroWidgetStore";
 import { DEFAULT_HIGHLIGHT_COLOR } from "../types";
-import { isStickyWidgetType } from "../utils/pomodoro-constants";
+import { isStickyWidgetType } from "../pomodoro-constants";
 import { Dock, DockButton } from "./Dock";
-import { SettingsPanel } from "./settings/SettingsPanel";
+import { Panel } from "./settings/Panel";
 import { Widget } from "./Widget";
 import { WidgetDockActions } from "./WidgetDockActions";
 import { CircularTimer } from "./widgets/CircularTimer";
@@ -238,7 +238,7 @@ export default function PomodoroTimer() {
 			</Dock>
 
 			{showSettingsPanel && (
-				<SettingsPanel
+				<Panel
 					theme={theme}
 					settings={settings}
 					settingsTab={settingsTab}
@@ -252,7 +252,6 @@ export default function PomodoroTimer() {
 					onRemoveStep={removeStep}
 					onUpdateDockVisibility={updateDockVisibility}
 					onUpdateSettings={updateSettings}
-					nextId={nextId}
 				/>
 			)}
 		</div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BASE_WIDGET_Z, STICKY_NOTE_COLORS } from "../utils/pomodoro-constants";
+import { BASE_WIDGET_Z, STICKY_NOTE_COLORS } from "../pomodoro-constants";
 import { useLocalStorage } from "./useLocalStorage";
 
 export type WidgetRecord = {
